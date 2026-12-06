@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Espace administrateur – Guide MDP</title>
+<style>
+:root{--royal:#0b3d91;--navy:#08285f;--gold:#f0b42f;--line:#d4dded;--ink:#14213d;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:#f2f6fb;color:var(--ink);font:16px/1.5 system-ui,Arial,sans-serif}
+header{background:var(--navy);color:#fff;padding:14px 16px;border-bottom:5px solid var(--gold)}header h1{margin:0;font-size:1.2rem}
+main{max-width:46rem;margin:0 auto;padding:16px}.c{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:10px 0 3px}input,select,textarea{width:100%;padding:9px;border:1px solid #9fb0cc;border-radius:6px;font:inherit}textarea{min-height:90px}
+button{background:var(--royal);color:#fff;border:0;border-radius:6px;padding:10px 14px;font:inherit;font-weight:600;margin:8px 8px 0 0;cursor:pointer}
+button.g{background:var(--gold);color:var(--navy)}button.r{background:#a4262c}button.w{background:#fff;color:var(--royal);border:2px solid var(--royal)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold)}
+#st{font-weight:600;min-height:1.5em}.ok{color:#1b6b34}.ko{color:#a4262c}.li button{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line);margin:4px 0}
+small{color:#51607a}[hidden]{display:none!important}
+</style></head><body>
+<header><h1>Espace administrateur</h1></header>
+<main>
+<div class="c" id="login">
+  <p>Pour modifier le contenu, connecte-toi avec ton jeton GitHub. Sans jeton valide, rien ne peut être modifié.</p>
+  <label for="o">Nom d'utilisateur GitHub</label><input id="o" autocapitalize="none" placeholder="ex. abdoulaye-diallo">
+  <label for="r">Nom du dépôt</label><input id="r" value="guide-mdp-ugb" autocapitalize="none">
+  <label for="t">Jeton GitHub</label><input id="t" type="password" autocomplete="off">
+  <label style="font-weight:400"><input id="rem" type="checkbox" style="width:auto"> Se souvenir sur cet appareil (à éviter sur un appareil partagé)</label>
+  <button id="go">Charger le contenu</button>
+</div>
+<p id="st" role="status"></p>
+<div id="ed" hidden>
+  <div class="c"><button class="g" id="pub">Publier sur GitHub</button><button class="w" id="dl">Télécharger une sauvegarde</button>
+  <br><small>La publication met le site à jour pour tout le monde en 1 à 2 minutes.</small></div>
+  <div class="c"><button id="tm">Métiers</button><button id="ts" class="w">Connaissances</button><button id="nw" class="g">Nouveau</button><div class="li" id="ls"></div></div>
+  <div class="c" id="fm" hidden></div>
+</div>
+</main>
+<script src="ill.js"></script>
+<script>
+const S={metiers:[['titre','Titre'],['ill','Illustration','sel'],['resume','Résumé','area'],['taches','Tâches (une par ligne)','lines'],['avantages','Avantages (un par ligne)','lines']],
+savoirs:[['terme','Terme'],['cat','Catégorie (ex. Archives)'],['def','Définition','area']]};
+let D,sha,cur='metiers',idx=-1,dirty=false;const $=id=>document.getElementById(id);
+const say=(m,ok)=>{$('st').textContent=m;$('st').className=ok?'ok':'ko'};
+const U=()=>`https://api.github.com/repos/${$('o').value.trim()}/${$('r').value.trim()}/contents/content.json`;
+const H=()=>({Authorization:'Bearer '+$('t').value.trim(),Accept:'application/vnd.github+json'});
+const err=s=>s==401?'Jeton refusé ou expiré.':s==403?'Accès refusé : vérifie les droits du jeton.':s==404?'Dépôt ou fichier introuvable : vérifie le nom d\'utilisateur et du dépôt.':s==409?'Le contenu a changé entre-temps : recharge-le.':'Erreur '+s;
+try{const k=JSON.parse(localStorage.getItem('mdp_admin'));if(k){$('o').value=k.o;$('r').value=k.r;$('t').value=k.t;$('rem').checked=true}}catch(e){}
+$('go').onclick=async()=>{say('Chargement…',1);try{const x=await fetch(U(),{headers:H()});if(!x.ok)return say(err(x.status));const j=await x.json();sha=j.sha;
+D=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g,'')))));
+try{$('rem').checked?localStorage.setItem('mdp_admin',JSON.stringify({o:$('o').value,r:$('r').value,t:$('t').value})):localStorage.removeItem('mdp_admin')}catch(e){}
+$('login').hidden=true;$('ed').hidden=false;say('Contenu chargé.',1);list()}catch(e){say('Connexion impossible. Vérifie ta data.')}};
+function list(){$('ls').innerHTML='';D[cur].forEach((it,i)=>{const b=document.createElement('button');b.textContent=it.titre||it.terme;b.onclick=()=>edit(i);$('ls').appendChild(b)});$('fm').hidden=true}
+$('tm').onclick=()=>{cur='metiers';list()};$('ts').onclick=()=>{cur='savoirs';list()};$('nw').onclick=()=>edit(-1);
+function edit(i){idx=i;const it=i<0?{}:D[cur][i],f=$('fm');f.hidden=false;f.innerHTML='';
+S[cur].forEach(([k,l,t])=>{const lb=document.createElement('label');lb.textContent=l;lb.htmlFor='f_'+k;let e;
+if(t=='sel'){e=document.createElement('select');Object.keys(ILL).forEach(n=>e.add(new Option(n,n)));e.value=it[k]||'musee'}
+else if(t){e=document.createElement('textarea');e.value=t=='lines'?(it[k]||[]).join('\n'):(it[k]||'')}
+else{e=document.createElement('input');e.value=it[k]||''}
+e.id='f_'+k;f.append(lb,e)});
+const s=document.createElement('button');s.textContent='Enregistrer cet élément';s.onclick=save;f.append(s);
+if(i>=0){const d=document.createElement('button');d.className='r';d.textContent='Supprimer';d.onclick=()=>{if(confirm('Supprimer cet élément ?')){D[cur].splice(idx,1);mark();list()}};f.append(d)}
+f.scrollIntoView()}
+function save(){const o={};S[cur].forEach(([k,l,t])=>{const v=$('f_'+k).value;o[k]=t=='lines'?v.split('\n').map(x=>x.trim()).filter(Boolean):v.trim()});
+if(!(o.titre||o.terme))return say('Le titre ou le terme est obligatoire.');idx<0?D[cur].push(o):D[cur][idx]=o;mark();list();say('Élément enregistré dans le brouillon. Pense à publier.',1)}
+function mark(){dirty=true}
+$('pub').onclick=async()=>{say('Publication…',1);try{const x=await fetch(U(),{method:'PUT',headers:H(),body:JSON.stringify({message:'Mise à jour du contenu',sha,content:btoa(unescape(encodeURIComponent(JSON.stringify(D,null,1))))})});
+if(!x.ok)return say(err(x.status));sha=(await x.json()).content.sha;dirty=false;say('Publié. Le site sera à jour dans 1 à 2 minutes.',1)}catch(e){say('Publication impossible. Vérifie ta data.')}};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.download='content-sauvegarde.json';a.click()};
+addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+</script></body></html>
