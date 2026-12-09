@@ -27,14 +27,15 @@ small{color:#51607a}[hidden]{display:none!important}
 <div id="ed" hidden>
   <div class="c"><button class="g" id="pub">Publier sur GitHub</button><button class="w" id="dl">Télécharger une sauvegarde</button>
   <br><small>La publication met le site à jour pour tout le monde en 1 à 2 minutes.</small></div>
-  <div class="c"><button id="tm">Métiers</button><button id="ts" class="w">Connaissances</button><button id="nw" class="g">Nouveau</button><div class="li" id="ls"></div></div>
+  <div class="c"><button id="tm">Métiers</button><button id="ts" class="w">Connaissances</button><button id="tp" class="w">Pages (photos)</button><button id="nw" class="g">Nouveau</button><div class="li" id="ls"></div></div>
   <div class="c" id="fm" hidden></div>
 </div>
 </main>
 <script src="ill.js"></script>
 <script>
-const S={metiers:[['titre','Titre'],['ill','Illustration','sel'],['resume','Résumé','area'],['taches','Tâches (une par ligne)','lines'],['avantages','Avantages (un par ligne)','lines']],
-savoirs:[['terme','Terme'],['cat','Catégorie (ex. Archives)'],['def','Définition','area']]};
+const S={metiers:[['titre','Titre'],['ill','Illustration (si pas de photo)','sel'],['photo','Photo (facultatif)','photo'],['credit','Crédit photo (ex. Photo : Abdoulaye Diallo)'],['resume','Résumé','area'],['taches','Tâches (une par ligne)','lines'],['avantages','Avantages (un par ligne)','lines'],['termes','Notions liées (une par ligne, écrites comme dans Connaissances)','lines']],
+savoirs:[['terme','Terme'],['cat','Catégorie (ex. Archives)'],['def','Définition','area']],
+pages:[['accueil','Photo de la page Accueil','photo'],['filiere','Photo de La filière','photo'],['programme','Photo du Programme','photo'],['metiers','Photo des Métiers','photo'],['apres','Photo de Après la licence','photo'],['contact','Photo du Contact','photo']]};
 let D,sha,cur='metiers',idx=-1,dirty=false;const $=id=>document.getElementById(id);
 const say=(m,ok)=>{$('st').textContent=m;$('st').className=ok?'ok':'ko'};
 const U=()=>`https://api.github.com/repos/${$('o').value.trim()}/${$('r').value.trim()}/contents/content.json`;
@@ -46,19 +47,34 @@ D=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g,'')))));
 try{$('rem').checked?localStorage.setItem('mdp_admin',JSON.stringify({o:$('o').value,r:$('r').value,t:$('t').value})):localStorage.removeItem('mdp_admin')}catch(e){}
 $('login').hidden=true;$('ed').hidden=false;say('Contenu chargé.',1);list()}catch(e){say('Connexion impossible. Vérifie ta data.')}};
 function list(){$('ls').innerHTML='';D[cur].forEach((it,i)=>{const b=document.createElement('button');b.textContent=it.titre||it.terme;b.onclick=()=>edit(i);$('ls').appendChild(b)});$('fm').hidden=true}
-$('tm').onclick=()=>{cur='metiers';list()};$('ts').onclick=()=>{cur='savoirs';list()};$('nw').onclick=()=>edit(-1);
+$('tm').onclick=()=>{cur='metiers';list()};$('ts').onclick=()=>{cur='savoirs';list()};$('tp').onclick=()=>{cur='pages';list()};$('nw').onclick=()=>cur=='pages'?say('Les pages existent déjà : ouvre-les pour changer les photos.'):edit(-1);
 function edit(i){idx=i;const it=i<0?{}:D[cur][i],f=$('fm');f.hidden=false;f.innerHTML='';
 S[cur].forEach(([k,l,t])=>{const lb=document.createElement('label');lb.textContent=l;lb.htmlFor='f_'+k;let e;
-if(t=='sel'){e=document.createElement('select');Object.keys(ILL).forEach(n=>e.add(new Option(n,n)));e.value=it[k]||'musee'}
+if(t=='photo'){e=photoField(k,it[k]||'')}
+else if(t=='sel'){e=document.createElement('select');Object.keys(ILL).forEach(n=>e.add(new Option(n,n)));e.value=it[k]||'musee'}
 else if(t){e=document.createElement('textarea');e.value=t=='lines'?(it[k]||[]).join('\n'):(it[k]||'')}
 else{e=document.createElement('input');e.value=it[k]||''}
 e.id='f_'+k;f.append(lb,e)});
 const s=document.createElement('button');s.textContent='Enregistrer cet élément';s.onclick=save;f.append(s);
-if(i>=0){const d=document.createElement('button');d.className='r';d.textContent='Supprimer';d.onclick=()=>{if(confirm('Supprimer cet élément ?')){D[cur].splice(idx,1);mark();list()}};f.append(d)}
+if(i>=0&&cur!='pages'){const d=document.createElement('button');d.className='r';d.textContent='Supprimer';d.onclick=()=>{if(confirm('Supprimer cet élément ?')){D[cur].splice(idx,1);mark();list()}};f.append(d)}
 f.scrollIntoView()}
-function save(){const o={};S[cur].forEach(([k,l,t])=>{const v=$('f_'+k).value;o[k]=t=='lines'?v.split('\n').map(x=>x.trim()).filter(Boolean):v.trim()});
-if(!(o.titre||o.terme))return say('Le titre ou le terme est obligatoire.');idx<0?D[cur].push(o):D[cur][idx]=o;mark();list();say('Élément enregistré dans le brouillon. Pense à publier.',1)}
+function save(){const o={};S[cur].forEach(([k,l,t])=>{const e=$('f_'+k),v=e.dataset.v!==undefined?e.dataset.v:e.value;o[k]=t=='lines'?v.split('\n').map(x=>x.trim()).filter(Boolean):v.trim()});
+if(!(o.titre||o.terme||cur=='pages'))return say('Le titre ou le terme est obligatoire.');idx<0?D[cur].push(o):D[cur][idx]=Object.assign({},D[cur][idx],o);mark();list();say('Élément enregistré dans le brouillon. Pense à publier.',1)}
 function mark(){dirty=true}
+async function upPhoto(file){const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error('Image illisible.'));i.src=URL.createObjectURL(file)});
+const s=Math.min(1,900/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.72));
+const data=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(b)});
+const p='photos/photo-'+Date.now()+'.jpg';
+const x=await fetch(`https://api.github.com/repos/${$('o').value.trim()}/${$('r').value.trim()}/contents/${p}`,{method:'PUT',headers:H(),body:JSON.stringify({message:"Ajout d'une photo",content:data})});
+if(!x.ok)throw new Error(err(x.status));return p}
+function photoField(k,v){const w=document.createElement('div');w.dataset.v=v;
+const im=document.createElement('img');im.style.cssText='max-width:100%;max-height:160px;display:block;margin:6px 0';if(v)im.src=v;
+const fi=document.createElement('input');fi.type='file';fi.accept='image/*';
+const m=document.createElement('small');m.textContent=v?'Photo actuelle : '+v:'Aucune photo';
+const rm=document.createElement('button');rm.type='button';rm.className='w';rm.textContent='Retirer la photo';rm.onclick=()=>{w.dataset.v='';im.removeAttribute('src');m.textContent='Photo retirée (enregistre l\'élément).'};
+fi.onchange=async()=>{if(!fi.files[0])return;m.textContent='Envoi de la photo…';try{const q=await upPhoto(fi.files[0]);w.dataset.v=q;im.src=URL.createObjectURL(fi.files[0]);m.textContent='Photo envoyée : '+q+'. Enregistre l\'élément, puis publie.'}catch(e){m.textContent=e.message||'Envoi impossible.'}};
+w.append(im,fi,m,rm);return w}
 $('pub').onclick=async()=>{say('Publication…',1);try{const x=await fetch(U(),{method:'PUT',headers:H(),body:JSON.stringify({message:'Mise à jour du contenu',sha,content:btoa(unescape(encodeURIComponent(JSON.stringify(D,null,1))))})});
 if(!x.ok)return say(err(x.status));sha=(await x.json()).content.sha;dirty=false;say('Publié. Le site sera à jour dans 1 à 2 minutes.',1)}catch(e){say('Publication impossible. Vérifie ta data.')}};
 $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.download='content-sauvegarde.json';a.click()};
